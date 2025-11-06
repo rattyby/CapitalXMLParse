@@ -10,7 +10,8 @@ def parse_date(text):
     for fmt in ('%Y-%m-%dT%H:%M:%S.%f',
                 '%Y-%m-%dT%H:%M:%S',
                 '%Y-%m-%d %H:%M:%S.%f',
-                '%Y-%m-%d %H:%M:%S'):
+                '%Y-%m-%d %H:%M:%S',
+                '%d.%m.%Y'):
         try:
             return datetime.strptime(text, fmt)
         except ValueError:
@@ -80,7 +81,7 @@ def parse_trades_finished(root):
 def parse_money_moves(root):
     rows = []
     for mm in root.findall('.//money_moves/money_move'):
-        skip_types = {"Расчеты по сделке", "НКД по сделке", "Комиссия по сделке"}
+        skip_types = {'Расчеты по сделке', 'НКД по сделке', 'Комиссия по сделке'}
         try:
             oper_type = mm.findtext('oper_type') or ''
             if oper_type in skip_types:
@@ -115,6 +116,41 @@ def parse_money_moves(root):
     return rows
 
 
+def parse_transfers(root):
+    rows = []
+    for tr in root.findall('.//transfers/transfer'):
+        try:
+            date = parse_date(tr.findtext('settlement_date'))
+            isin = tr.findtext('ISIN')
+            name = tr.findtext('p_name')
+            qty = float(tr.findtext('qty') or 0)
+            oper_type = tr.findtext('oper_type') or ''
+            comment = tr.findtext('comment') or ''
+
+            rows.append({
+                'date': date,
+                'type': oper_type,
+                'isin': isin,
+                'instrument': name,
+                'qty': qty,
+                'cashflow': 0,
+                'commission': 0,
+                'comment': f'{comment}'
+            })
+        except Exception as e:
+            rows.append({
+                'date': datetime(1970, 1, 1),
+                'type': 'transfer_error',
+                'isin': None,
+                'instrument': None,
+                'qty': None,
+                'cashflow': None,
+                'commission': None,
+                'comment': f'Ошибка {e} | raw={ET.tostring(tr, encoding="unicode")}'
+            })
+    return rows
+
+
 def build_table(xml_file):
     tree = ET.parse(xml_file)
     root = tree.getroot()
@@ -122,6 +158,7 @@ def build_table(xml_file):
     rows = []
     rows.extend(parse_trades_finished(root))
     rows.extend(parse_money_moves(root))
+    rows.extend(parse_transfers(root))
     rows.sort(key=lambda r: r['date'] or datetime.min)
     return rows
 

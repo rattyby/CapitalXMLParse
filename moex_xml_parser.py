@@ -3,6 +3,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
+from collections import defaultdict
 from datetime import datetime, timedelta
 from google.oauth2.service_account import Credentials
 
@@ -242,6 +243,50 @@ def check_cash_balance(totals):
         )
 
 
+def calc_qty_from_table(table):
+    qty = defaultdict(float)
+    for row in table:
+        isin = row.get('isin')
+        qty_value = row.get('qty')
+        if isin and qty_value is not None:
+            qty[isin] += qty_value
+    return qty
+
+
+def parse_positions(root):
+    """Refactor function to parse positions from XML."""
+    pos = {}
+    for p in root.findall('.//positions/position'):
+        isin = (p.findtext('ISIN') or '').strip()
+        if not isin:
+            continue
+        try:
+            final_rest = float(p.findtext('real_rest')) - float(p.findtext('income_rest'))
+            pos[isin] = final_rest
+        except ValueError:
+            pass
+    return pos
+
+
+def check_positions(table, root):
+    qty_table = calc_qty_from_table(table)
+    qty_xml = parse_positions(root)
+
+    print("\n=== Контроль позиций ===")
+
+    all_isins = set(qty_table.keys()) | set(qty_xml.keys())
+
+    for isin in sorted(all_isins):
+        table_qty = qty_table.get(isin)
+        xml_qty = qty_xml.get(isin)
+
+        if table_qty is None:
+            print(f"⚠️ Только в XML:   {isin} real_rest={xml_qty}")
+        elif xml_qty is None:
+            print(f"⚠️ Только в table: {isin} qty={table_qty}")
+        elif abs(table_qty - xml_qty) > 1e-6:
+            print(f"❌ {isin}: table={table_qty}, xml={xml_qty}")
+
 def parse_money_moves_total(root):
     def get_value(node, code):
         if node is None:
@@ -306,7 +351,7 @@ def clean_cell(val):
 
 def append_rows(ws_hist, rows):
     '''
-    Добавляем строки в таблицу
+    Добавляем строки в книгу.
     :param ws_hist: таблица
     :param rows: строки
     :return:
@@ -389,9 +434,11 @@ if __name__ == '__main__':
     table = build_table(root)
     totals = parse_money_moves_total(root)
 
+    # Проверяем.
     check_xml_parse(totals, table)
+    check_positions(table, root)
 
-    # Добавляем строки в таблицу.
+    # Добавляем строки в книгу.
     append_rows(ws_hist, table)
 
     COLUMNS = ['date', 'type', 'isin', 'instrument', 'qty', 'cashflow', 'commission', 'comment']

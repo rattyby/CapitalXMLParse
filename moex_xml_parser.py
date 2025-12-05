@@ -281,7 +281,7 @@ def check_positions(table, root):
         xml_qty = qty_xml.get(isin)
 
         if table_qty is None:
-            print(f"⚠️ Только в XML:   {isin} real_rest={xml_qty}")
+            print(f"🔰 Только в XML:   {isin} real_rest={xml_qty}")
         elif xml_qty is None:
             print(f"⚠️ Только в table: {isin} qty={table_qty}")
         elif abs(table_qty - xml_qty) > 1e-6:
@@ -457,8 +457,20 @@ if __name__ == '__main__':
             f.write(';'.join(values) + '\n')
 
     # Запись в книгу
-    ws_hist.update_acell('I3', round(float(ws_hist.acell('I3').value or 0) + totals['div_rub'], 2))  # Дивиденды RUB
-    ws_hist.update_acell('I4', round(float(ws_hist.acell('I4').value or 0) + totals['div_usd'], 2))  # Дивиденды USD
-    ws_hist.update_acell('I5', round(float(ws_hist.acell('I5').value or 0) + totals['coup_rub'], 2))  # Купоны
-    ws_hist.update_acell('I6', round(float(ws_hist.acell('I6').value or 0) + totals['comm_rub'], 2))  # Комиссии
+    div_rub = ws_hist.acell('I3').value
+    if div_rub is not None:
+        div_rub = float(div_rub.replace(',', '.'))
+    ws_hist.update_acell('I3', round(div_rub + totals['div_rub'], 2))  # Дивиденды RUB
+    div_usd = ws_hist.acell('I4').value
+    if div_usd is not None:
+        div_usd = float(div_usd.replace(',', '.'))
+    ws_hist.update_acell('I4', round(div_usd + totals['div_usd'], 2))  # Дивиденды USD
+    coup = ws_hist.acell('I5').value
+    if coup is not None:
+        coup = float(coup.replace(',', '.'))
+    ws_hist.update_acell('I5', round(coup + totals['coup_rub'], 2))  # Купоны
+    comm = ws_hist.acell('I6').value
+    if comm is not None:
+        comm = float(comm.replace(',', '.'))
+    ws_hist.update_acell('I6', round(comm + totals['comm_rub'], 2))  # Комиссии
     write_rub_end(ws_rub, totals['end_rub'])
